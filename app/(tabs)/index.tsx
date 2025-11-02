@@ -1,98 +1,201 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import * as FileSystem from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useColorScheme,
+} from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
+import { ReceiptCard } from '@/components/receipt-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { useReceipts } from '@/hooks/useReceipts';
+import { analyzeReceiptImage } from '@/services/firebaseAiLogic';
+import { saveReceipt } from '@/services/receipts';
 
-export default function HomeScreen() {
+export default function ReceiptCaptureScreen() {
+  const colorScheme = useColorScheme();
+  const { receipts, isLoading: isLoadingReceipts } = useReceipts();
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [lastImage, setLastImage] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const handlePickImage = useCallback(async (from: 'camera' | 'library') => {
+    setFeedback(null);
+    const permissionMethod =
+      from === 'camera'
+        ? ImagePicker.requestCameraPermissionsAsync
+        : ImagePicker.requestMediaLibraryPermissionsAsync;
+
+    const permission = await permissionMethod();
+    if (!permission.granted) {
+      setFeedback('Permissão negada. Ajuste as configurações do dispositivo para continuar.');
+      return;
+    }
+
+    const result =
+      from === 'camera'
+        ? await ImagePicker.launchCameraAsync({
+            quality: 0.8,
+            base64: false,
+          })
+        : await ImagePicker.launchImageLibraryAsync({
+            quality: 0.8,
+            base64: false,
+          });
+
+    if (result.canceled) {
+      return;
+    }
+
+    const asset = result.assets?.[0];
+    if (!asset?.uri) {
+      setFeedback('Não foi possível carregar a imagem.');
+      return;
+    }
+
+    setLastImage(asset.uri);
+    setIsProcessing(true);
+
+    try {
+      const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+
+      const extraction = await analyzeReceiptImage({ base64 });
+      await saveReceipt({
+        ...extraction,
+        imageUri: asset.uri,
+      });
+
+      setFeedback('Cupom processado com sucesso!');
+    } catch (error) {
+      console.error(error);
+      setFeedback(
+        'Ocorreu um erro ao processar o cupom. Verifique sua configuração Firebase AI Logic.',
+      );
+    } finally {
+      setIsProcessing(false);
+    }
+  }, []);
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <ThemedView style={styles.container}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.hero}>
+          <ThemedText type="title">Digitalize seus cupons</ThemedText>
+          <ThemedText>
+            Capture uma foto do cupom fiscal para extrair automaticamente os principais dados.
+          </ThemedText>
+        </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+        <View style={styles.actions}>
+          <ActionButton label="Abrir câmera" onPress={() => handlePickImage('camera')} />
+          <ActionButton label="Escolher da galeria" onPress={() => handlePickImage('library')} />
+        </View>
+
+        {isProcessing && (
+          <View style={styles.processing}>
+            <ActivityIndicator />
+            <ThemedText>Processando cupom com Gemini 2.5 Flash...</ThemedText>
+          </View>
+        )}
+
+        {feedback && (
+          <View style={styles.feedback}>
+            <ThemedText>{feedback}</ThemedText>
+          </View>
+        )}
+
+        {lastImage && (
+          <Image
+            source={{ uri: lastImage }}
+            resizeMode="contain"
+            style={[
+              styles.preview,
+              { borderColor: colorScheme === 'dark' ? '#fff' : '#000' },
+            ]}
+          />
+        )}
+
+        <View style={styles.sectionHeader}>
+          <ThemedText type="subtitle">Últimos cupons</ThemedText>
+        </View>
+
+        {isLoadingReceipts ? (
+          <ActivityIndicator />
+        ) : (
+          receipts.map((receipt) => <ReceiptCard key={receipt.id} receipt={receipt} />)
+        )}
+      </ScrollView>
+    </ThemedView>
   );
 }
 
+const ActionButton = ({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) => (
+  <Pressable style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]} onPress={onPress}>
+    <ThemedText style={styles.buttonText}>{label}</ThemedText>
+  </Pressable>
+);
+
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
   },
-  stepContainer: {
+  scroll: {
+    padding: 20,
+    gap: 16,
+  },
+  hero: {
     gap: 8,
     marginBottom: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  actions: {
+    flexDirection: 'row',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  button: {
+    borderRadius: 999,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    backgroundColor: '#1D8FCE',
+  },
+  buttonPressed: {
+    opacity: 0.8,
+  },
+  buttonText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+  processing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  feedback: {
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(29,143,206,0.1)',
+  },
+  preview: {
+    width: '100%',
+    height: 220,
+    borderRadius: 16,
+    borderWidth: 2,
+  },
+  sectionHeader: {
+    marginTop: 12,
   },
 });
