@@ -1,0 +1,194 @@
+import { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { useReceipts } from '@/hooks/useReceipts';
+import { chatWithFinancialCoach } from '@/services/firebaseAiLogic';
+import type { ChatMessage } from '@/types/chat';
+
+const createMessage = (message: Pick<ChatMessage, 'role' | 'content'>): ChatMessage => ({
+  id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  createdAt: Date.now(),
+  ...message,
+});
+
+export default function ChatScreen() {
+  const { receipts } = useReceipts();
+  const [input, setInput] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    createMessage({
+      role: 'assistant',
+      content:
+        'Olá! Sou seu assistente financeiro. Envie uma pergunta sobre seus gastos ou peça sugestões para economizar.',
+    }),
+  ]);
+
+  const conversation = useMemo(
+    () =>
+      [...messages]
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map(({ role, content }) => ({
+          role,
+          content,
+        })),
+    [messages],
+  );
+
+  const handleSend = async () => {
+    const trimmed = input.trim();
+    if (!trimmed || isSending) {
+      return;
+    }
+
+    const userMessage = createMessage({
+      role: 'user',
+      content: trimmed,
+    });
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInput('');
+    setIsSending(true);
+
+    try {
+      const reply = await chatWithFinancialCoach({
+        messages: [...conversation, { role: 'user', content: trimmed }],
+        receipts,
+      });
+
+      setMessages((prev) => [
+        ...prev,
+        createMessage({
+          role: 'assistant',
+          content: reply,
+        }),
+      ]);
+    } catch (error) {
+      console.error(error);
+      setMessages((prev) => [
+        ...prev,
+        createMessage({
+          role: 'assistant',
+          content:
+            'Não consegui gerar uma resposta agora. Verifique sua configuração do Firebase AI Logic e tente novamente.',
+        }),
+      ]);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={80}>
+      <ThemedView style={styles.container}>
+        <FlatList
+          data={messages}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <View
+              style={[
+                styles.messageBubble,
+                item.role === 'user' ? styles.userBubble : styles.assistantBubble,
+              ]}>
+              <ThemedText style={styles.messageAuthor}>
+                {item.role === 'user' ? 'Você' : 'Assistente'}
+              </ThemedText>
+              <ThemedText>{item.content}</ThemedText>
+            </View>
+          )}
+          contentContainerStyle={styles.listContent}
+        />
+
+        <View style={styles.composer}>
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            placeholder="Pergunte sobre seus gastos..."
+            style={styles.input}
+            multiline
+          />
+          <Pressable
+            onPress={handleSend}
+            disabled={isSending}
+            style={({ pressed }) => [styles.sendButton, (pressed || isSending) && styles.sendPressed]}>
+            {isSending ? <ActivityIndicator color="#fff" /> : <ThemedText style={styles.sendText}>Enviar</ThemedText>}
+          </Pressable>
+        </View>
+      </ThemedView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    padding: 20,
+    gap: 12,
+  },
+  listContent: {
+    gap: 12,
+    paddingBottom: 20,
+  },
+  messageBubble: {
+    padding: 16,
+    borderRadius: 16,
+    maxWidth: '85%',
+  },
+  userBubble: {
+    alignSelf: 'flex-end',
+    backgroundColor: '#1D8FCE',
+  },
+  assistantBubble: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(0,0,0,0.05)',
+  },
+  messageAuthor: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 6,
+    opacity: 0.7,
+  },
+  composer: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'flex-end',
+  },
+  input: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.1)',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    minHeight: 48,
+    maxHeight: 120,
+  },
+  sendButton: {
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    backgroundColor: '#4F46E5',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sendPressed: {
+    opacity: 0.8,
+  },
+  sendText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+});

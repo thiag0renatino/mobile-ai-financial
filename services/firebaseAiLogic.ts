@@ -1,3 +1,4 @@
+import type { ChatMessage } from '@/types/chat';
 import type { Receipt, InsightResponse } from '@/types/receipt';
 
 type LogicPredictResponse = {
@@ -23,7 +24,7 @@ type LogicPredictResponse = {
 type LogicCallOptions = {
   agentId: string;
   contents: Array<{
-    role: 'user' | 'system';
+    role: 'user' | 'system' | 'assistant';
     parts: Array<
       | {
           text: string;
@@ -280,4 +281,57 @@ export const generateFinancialInsights = async (params: {
 
   const rawText = extractTextFromResponse(response);
   return parseJsonFromText<InsightResponse>(rawText);
+};
+
+export const chatWithFinancialCoach = async (params: {
+  messages: Array<Pick<ChatMessage, 'role' | 'content'>>;
+  receipts?: Receipt[];
+  agentId?: string;
+}): Promise<string> => {
+  const { messages, receipts = [], agentId } = params;
+  const chatAgentId =
+    agentId ?? process.env.EXPO_PUBLIC_FIREBASE_AI_LOGIC_CHAT_AGENT_ID;
+
+  if (!chatAgentId) {
+    throw new Error(
+      'Missing EXPO_PUBLIC_FIREBASE_AI_LOGIC_CHAT_AGENT_ID. Configure uma variavel com o agentId do chatbot financeiro.',
+    );
+  }
+
+  const latestReceipts = receipts.slice(0, 10).map((receipt) => ({
+    merchantName: receipt.merchantName,
+    category: receipt.category,
+    totalAmount: receipt.totalAmount,
+    purchaseDate: receipt.purchaseDate,
+    purchaseTime: receipt.purchaseTime,
+  }));
+
+  const response = await callFirebaseLogic({
+    agentId: chatAgentId,
+    contents: [
+      {
+        role: 'system',
+        parts: [
+          {
+            text: [
+              'Você é um assistente financeiro que responde em português brasileiro.',
+              'Personalize as recomendações usando os dados de despesas fornecidos.',
+              'Seja amigável, direto e utilize listas quando adequado.',
+              `Aqui estão as últimas despesas: ${JSON.stringify(latestReceipts)}`,
+            ].join('\n'),
+          },
+        ],
+      },
+      ...messages.map((message) => ({
+        role: message.role,
+        parts: [
+          {
+            text: message.content,
+          },
+        ],
+      })),
+    ],
+  });
+
+  return extractTextFromResponse(response);
 };
