@@ -1,50 +1,78 @@
-# Welcome to your Expo app 👋
+# Mobile AI Financial
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Aplicativo mobile (Expo + React Native) que digitaliza cupons fiscais, persiste os dados no Firebase Firestore e utiliza **Firebase AI Logic com o modelo Gemini 2.5 Flash** para extrair informações e gerar insights financeiros personalizados em linguagem natural.
 
-## Get started
+## Principais funcionalidades
 
-1. Install dependencies
+- Captura de imagem de cupons fiscais pela câmera ou galeria.
+- Extração automática de estabelecimento, categoria, valor total, data e hora via agente do Firebase AI Logic.
+- Persistência dos dados estruturados em uma coleção `receipts` do Firestore.
+- Geração de insights financeiros personalizados (ex.: tendências de gastos) por um segundo agente do Firebase AI Logic.
+- Interface em duas abas: **Scanner** (captura/processamento) e **Insights** (painel com métricas + recomendações).
+
+## Configuração
+
+1. Instale as dependências:
 
    ```bash
    npm install
    ```
 
-2. Start the app
+2. Crie um arquivo `.env` (ou configure variáveis de ambiente no EAS) com as chaves abaixo:
+
+   ```bash
+   EXPO_PUBLIC_FIREBASE_API_KEY=...
+   EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=...
+   EXPO_PUBLIC_FIREBASE_PROJECT_ID=...
+   EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=...
+   EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
+   EXPO_PUBLIC_FIREBASE_APP_ID=...
+   EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID=... # opcional
+
+   EXPO_PUBLIC_FIREBASE_AI_LOGIC_BASE_URL=https://firebaselogic.googleapis.com/v1beta/projects/<PROJECT_ID>/locations/<REGION>
+   EXPO_PUBLIC_FIREBASE_AI_LOGIC_API_KEY=... # ou reutilize a API key web do Firebase
+   EXPO_PUBLIC_FIREBASE_AI_LOGIC_RECEIPT_AGENT_ID=<agentId responsável pela extração>
+   EXPO_PUBLIC_FIREBASE_AI_LOGIC_INSIGHTS_AGENT_ID=<agentId responsável pelos insights>
+   ```
+
+   > As variáveis `EXPO_PUBLIC_*` ficam disponíveis tanto no app quanto em builds web.
+
+3. Configure o Firebase no console:
+
+   - Crie um projeto Firebase e habilite o Firestore em modo de produção.
+   - Adicione um app Web para obter as credenciais listadas acima.
+   - Crie dois agentes no **Firebase AI Logic**:
+     - **Receipt Parser**: configura prompts/etapas que retornem JSON estruturado com `merchantName`, `totalAmount`, `purchaseDate`, `purchaseTime`, `category`, `currency`.
+     - **Financial Coach**: recebe o histórico de despesas em JSON e responde com `summary` e `insights[]`.
+   - Publique os agentes e copie seus `agentId`s para as variáveis ambiente.
+
+4. Rode o projeto:
 
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+   Use os botões `c` / `a` / `i` conforme o dispositivo desejado (Expo Go, Android, iOS).
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Estrutura de pastas relevante
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- `app/(tabs)/index.tsx`: tela de captura e processamento de cupons.
+- `app/(tabs)/explore.tsx`: dashboard de insights.
+- `lib/firebase.ts`: inicialização do Firebase App + Firestore.
+- `services/firebaseAiLogic.ts`: clientes reutilizáveis para chamar agentes do Firebase AI Logic.
+- `services/receipts.ts`: helpers de Firestore (persistência + subscription).
+- `hooks/useReceipts.ts`, `hooks/useInsights.ts`: hooks que encapsulam o fluxo de dados.
 
-## Get a fresh project
+## Fluxo de ponta a ponta
 
-When you're ready, run:
+1. **Scanner** abre a câmera/galeria com `expo-image-picker`.
+2. A imagem é convertida para Base64 (`expo-file-system`) e enviada ao agente Receipt Parser (`analyzeReceiptImage`).
+3. A resposta JSON é validada e salva no Firestore (`saveReceipt`).
+4. A aba **Insights** consome os dados com assinatura em tempo real (`useReceipts`) e, sob demanda, chama o agente Financial Coach (`generateFinancialInsights`) para devolver resumo + recomendações.
 
-```bash
-npm run reset-project
-```
+## Testes e próximos passos
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Execute `npm run lint` ou `tsc --noEmit` para validar o TypeScript.
+- Ajuste as Regras do Firestore para o modelo de segurança desejado.
+- Considere habilitar Firebase Authentication para multiusuários.
+- Monte pipelines no Firebase AI Logic conforme necessidade (ex.: normalização de categorias, notificações).
