@@ -15,12 +15,14 @@ import { ReceiptCard } from '@/components/receipt-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useReceipts } from '@/hooks/useReceipts';
+import { useSpendingAlerts } from '@/hooks/useSpendingAlerts';
 import { analyzeReceiptImage } from '@/services/firebaseAiLogic';
 import { saveReceipt } from '@/services/receipts';
 
 export default function ReceiptCaptureScreen() {
   const colorScheme = useColorScheme();
   const { receipts, isLoading: isLoadingReceipts } = useReceipts();
+  useSpendingAlerts(receipts);
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastImage, setLastImage] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);

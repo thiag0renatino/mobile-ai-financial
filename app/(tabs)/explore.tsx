@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 
 import { InsightCard } from '@/components/insight-card';
 import { ReceiptCard } from '@/components/receipt-card';
+import { SpendingChart } from '@/components/spending-chart';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useInsights } from '@/hooks/useInsights';
@@ -14,15 +15,36 @@ export default function InsightsScreen() {
 
   const totals = useMemo(() => {
     const totalAmount = receipts.reduce((sum, receipt) => sum + (receipt.totalAmount ?? 0), 0);
-    const totalByCategory = receipts.reduce<Record<string, number>>((acc, receipt) => {
+    return {
+      totalAmount,
+    };
+  }, [receipts]);
+
+  const currentMonthCategoryTotals = useMemo(() => {
+    const now = new Date();
+    const month = now.getMonth();
+    const year = now.getFullYear();
+
+    const accumulator = receipts.reduce<Record<string, number>>((acc, receipt) => {
+      if (!receipt.purchaseDate) {
+        return acc;
+      }
+      const parsed = new Date(receipt.purchaseDate);
+      if (Number.isNaN(parsed.getTime())) {
+        return acc;
+      }
+      if (parsed.getMonth() !== month || parsed.getFullYear() !== year) {
+        return acc;
+      }
+
       acc[receipt.category] = (acc[receipt.category] ?? 0) + (receipt.totalAmount ?? 0);
       return acc;
     }, {});
 
-    return {
-      totalAmount,
-      totalByCategory,
-    };
+    return Object.entries(accumulator).map(([label, total]) => ({
+      label,
+      total,
+    }));
   }, [receipts]);
 
   return (
@@ -39,6 +61,14 @@ export default function InsightsScreen() {
         <View style={styles.metrics}>
           <MetricCard label="Total gasto" value={totals.totalAmount} />
           <MetricCard label="Cupons processados" value={receipts.length} format="integer" />
+        </View>
+
+        <View style={styles.chartSection}>
+          <ThemedText type="subtitle">Gastos do mês por categoria</ThemedText>
+          <ThemedText style={styles.chartHint}>
+            Dados referentes às despesas registradas no mês corrente.
+          </ThemedText>
+          <SpendingChart data={currentMonthCategoryTotals} />
         </View>
 
         <Pressable
@@ -126,6 +156,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     flexWrap: 'wrap',
+  },
+  chartSection: {
+    gap: 6,
+    marginTop: 8,
+  },
+  chartHint: {
+    opacity: 0.7,
+    fontSize: 12,
   },
   metricCard: {
     flexBasis: '48%',

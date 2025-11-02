@@ -23,7 +23,6 @@ const config: FirebaseConfig = {
 
 const ensureConfig = () => {
   const missingKeys = Object.entries(config)
-  
     .filter(([, value]) => !value)
     .map(([key]) => key);
 
