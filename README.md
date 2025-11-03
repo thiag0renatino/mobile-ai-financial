@@ -31,35 +31,28 @@ Aplicativo mobile (Expo + React Native) que digitaliza cupons fiscais, persiste 
    EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
    EXPO_PUBLIC_FIREBASE_APP_ID=...
    EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID=... # opcional
-
-   EXPO_PUBLIC_FIREBASE_AI_LOGIC_BASE_URL=https://firebaselogic.googleapis.com/v1beta/projects/<PROJECT_ID>/locations/<REGION>
-   EXPO_PUBLIC_FIREBASE_AI_LOGIC_API_KEY=... # ou reutilize a API key web do Firebase
-   EXPO_PUBLIC_FIREBASE_AI_LOGIC_RECEIPT_AGENT_ID=<agentId responsável pela extração>
-   EXPO_PUBLIC_FIREBASE_AI_LOGIC_INSIGHTS_AGENT_ID=<agentId responsável pelos insights>
-   EXPO_PUBLIC_FIREBASE_AI_LOGIC_CHAT_AGENT_ID=<agentId responsável pelo chatbot financeiro>
    ```
 
    > As variáveis `EXPO_PUBLIC_*` ficam disponíveis tanto no app quanto em builds web.
 
-   Se preferir manter os IDs diretamente no código, substitua os valores placeholder definidos em `services/firebaseAiLogic.ts` (`RECEIPT_AGENT_ID_FALLBACK`, `INSIGHTS_AGENT_ID_FALLBACK`, `CHAT_AGENT_ID_FALLBACK`).
+3. Defina os agentes do Firebase AI Logic:
 
-3. Configure o Firebase no console:
+   - Crie três agentes no console (Receipt Parser, Financial Coach, Financial Chatbot) e publique cada um.
+   - Copie o `Agent ID` de cada agente e substitua os valores placeholder no arquivo `constants/firebaseAiAgents.ts`.
+   - Caso prefira usar variáveis de ambiente, você pode estender esse arquivo para ler de `process.env`.
+
+4. Configure o Firebase no console:
 
    - Crie um projeto Firebase e habilite o Firestore em modo de produção.
    - Adicione um app Web para obter as credenciais listadas acima.
-   - Crie três agentes no **Firebase AI Logic**:
-     - **Receipt Parser**: configura prompts/etapas que retornem JSON estruturado com `merchantName`, `totalAmount`, `purchaseDate`, `purchaseTime`, `category`, `currency`.
-     - **Financial Coach**: recebe o histórico de despesas em JSON e responde com `summary` e `insights[]`.
-     - **Financial Chatbot**: opera no modo chat, respondendo perguntas abertas com contexto das principais despesas.
-   - Publique os agentes e copie seus `agentId`s para as variáveis ambiente correspondentes.
    - Ajuste as regras do Firestore para proteger os dados (ex.: exigir autenticação).
 
-4. Configure notificações locais:
+5. Configure notificações locais:
 
    - Em dispositivos físicos, aceite as permissões ao abrir a aba **Scanner** (onde os alertas são ativados).
    - Para emuladores Android, verifique se o Google Play Services está atualizado; no iOS Simulator, notificações locais funcionam a partir do iOS 13.
 
-5. Rode o projeto:
+6. Rode o projeto:
 
    ```bash
    npx expo start
