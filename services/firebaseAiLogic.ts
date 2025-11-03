@@ -1,6 +1,18 @@
 import type { ChatMessage } from '@/types/chat';
 import type { InsightResponse, Receipt } from '@/types/receipt';
 
+export class GeminiApiError extends Error {
+  status: number;
+  details?: string;
+
+  constructor(message: string, status: number, details?: string) {
+    super(message);
+    this.name = 'GeminiApiError';
+    this.status = status;
+    this.details = details;
+  }
+}
+
 type GeminiPart =
   | { text: string }
   | {
@@ -64,8 +76,18 @@ const callGemini = async (payload: GenerateContentPayload): Promise<GeminiRespon
 
   if (!response.ok) {
     const errorBody = await response.text();
-    throw new Error(
-      `A chamada à API Gemini falhou (${response.status}): ${errorBody.slice(0, 500)}`,
+    if (response.status === 429) {
+      throw new GeminiApiError(
+        'Limite de requisições da API Gemini atingido. Aguarde alguns instantes e tente novamente.',
+        response.status,
+        errorBody.slice(0, 500),
+      );
+    }
+
+    throw new GeminiApiError(
+      `A chamada à API Gemini falhou (${response.status}). Consulte os logs para mais detalhes.`,
+      response.status,
+      errorBody.slice(0, 500),
     );
   }
 

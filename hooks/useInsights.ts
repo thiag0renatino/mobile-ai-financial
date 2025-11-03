@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 
 import type { InsightResponse, Receipt } from '@/types/receipt';
-import { generateFinancialInsights } from '@/services/firebaseAiLogic';
+import { GeminiApiError, generateFinancialInsights } from '@/services/firebaseAiLogic';
 
 export const useInsights = () => {
   const [insights, setInsights] = useState<InsightResponse | null>(null);
@@ -22,7 +22,13 @@ export const useInsights = () => {
       setInsights(response);
     } catch (err) {
       console.error(err);
-      setError('Não foi possível gerar os insights. Verifique sua configuração do Firebase AI Logic.');
+      if (err instanceof GeminiApiError && err.status === 429) {
+        setError(err.message);
+      } else {
+        setError(
+          'Não foi possível gerar os insights. Verifique sua configuração do Firebase AI Logic.',
+        );
+      }
     } finally {
       setIsLoading(false);
     }

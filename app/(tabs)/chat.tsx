@@ -13,8 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useReceipts } from '@/hooks/useReceipts';
-import { chatWithFinancialCoach } from '@/services/firebaseAiLogic';
+import { GeminiApiError, chatWithFinancialCoach } from '@/services/firebaseAiLogic';
 import type { ChatMessage } from '@/types/chat';
 
 const createMessage = (message: Pick<ChatMessage, 'role' | 'content'>): ChatMessage => ({
@@ -25,6 +27,8 @@ const createMessage = (message: Pick<ChatMessage, 'role' | 'content'>): ChatMess
 
 export default function ChatScreen() {
   const { receipts } = useReceipts();
+  const colorScheme = useColorScheme();
+  const themeColors = Colors[colorScheme ?? 'light'];
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -76,12 +80,16 @@ export default function ChatScreen() {
       ]);
     } catch (error) {
       console.error(error);
+      const assistantReply =
+        error instanceof GeminiApiError && error.status === 429
+          ? 'Estamos recebendo muitas solicitações ao mesmo tempo. Aguarde um pouco e tente enviar sua pergunta novamente.'
+          : 'Não consegui gerar uma resposta agora. Verifique sua configuração do Firebase AI Logic e tente novamente.';
+
       setMessages((prev) => [
         ...prev,
         createMessage({
           role: 'assistant',
-          content:
-            'Não consegui gerar uma resposta agora. Verifique sua configuração do Firebase AI Logic e tente novamente.',
+          content: assistantReply,
         }),
       ]);
     } finally {
@@ -119,7 +127,19 @@ export default function ChatScreen() {
             value={input}
             onChangeText={setInput}
             placeholder="Pergunte sobre seus gastos..."
-            style={styles.input}
+            placeholderTextColor={
+              colorScheme === 'dark' ? 'rgba(236, 237, 238, 0.6)' : 'rgba(17, 24, 28, 0.4)'
+            }
+            style={[
+              styles.input,
+              {
+                color: themeColors.text,
+                borderColor:
+                  colorScheme === 'dark' ? 'rgba(236, 237, 238, 0.25)' : 'rgba(0, 0, 0, 0.1)',
+                backgroundColor:
+                  colorScheme === 'dark' ? 'rgba(236, 237, 238, 0.08)' : themeColors.background,
+              },
+            ]}
             multiline
           />
           <Pressable

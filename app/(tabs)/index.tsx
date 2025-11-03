@@ -17,7 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useReceipts } from '@/hooks/useReceipts';
 import { useSpendingAlerts } from '@/hooks/useSpendingAlerts';
-import { analyzeReceiptImage } from '@/services/firebaseAiLogic';
+import { GeminiApiError, analyzeReceiptImage } from '@/services/firebaseAiLogic';
 import { saveReceipt } from '@/services/receipts';
 
 export default function ReceiptCaptureScreen() {
@@ -79,9 +79,13 @@ export default function ReceiptCaptureScreen() {
       setFeedback('Cupom processado com sucesso!');
     } catch (error) {
       console.error(error);
-      setFeedback(
-        'Ocorreu um erro ao processar o cupom. Verifique sua configuração Firebase AI Logic.',
-      );
+      if (error instanceof GeminiApiError && error.status === 429) {
+        setFeedback(error.message);
+      } else {
+        setFeedback(
+          'Ocorreu um erro ao processar o cupom. Verifique sua configuração Firebase AI Logic.',
+        );
+      }
     } finally {
       setIsProcessing(false);
     }

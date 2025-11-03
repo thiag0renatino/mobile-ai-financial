@@ -81,15 +81,34 @@ Aplicativo mobile (Expo + React Native + Expo Router) que digitaliza cupons fisc
 4. Em **Insights**, os recibos são agregados para métricas e gráfico; ao tocar em “Gerar insights” chamamos `generateFinancialInsights`, que retorna um resumo e cards de recomendação.
 5. A aba **Chat** monta o histórico (até 10 recibos recentes) e envia a conversa para `chatWithFinancialCoach`, renderizando a resposta em tempo real.
 
+## Etapas de desenvolvimento
+
+- Planejamento da arquitetura: definição das três abas principais e hooks compartilhados (`useReceipts`, `useInsights`, `useSpendingAlerts`).
+- Implementação da captura de cupons e persistência no Firestore, com testes manuais no Expo Go.
+- Criação dos serviços de IA (`firebaseAiLogic.ts`) para parsing de imagem, geração de insights e chat.
+- Adição das features extras: gráfico mensal (`components/spending-chart.tsx`), notificações locais e chatbot.
+- Refinos de UX e temas, incluindo feedback visual durante o processamento e tratamento de erros da Gemini (limites 429).
+- Documentação e organização do README + relatório técnico em `docs/relatorio-tecnico.md`.
+
+## Uso de Firebase AI Logic e Gemini 2.5 Flash
+
+- O projeto prepara três agentes no Firebase AI Logic (`constants/firebaseAiAgents.ts`) correspondentes a parsing de recibo, coach financeiro e chatbot.
+- A camada de serviço (`services/firebaseAiLogic.ts`) hoje consome a **Gemini Developer API** diretamente, utilizando o modelo `gemini-2.0-flash`. A migração para o endpoint oficial do Firebase AI Logic segue a documentação:<br/>
+  `https://firebase.google.com/docs/ai-logic/analyze-images?api=dev` e `https://firebase.google.com/docs/ai-logic/chat?api=dev`.
+- Para usar AI Logic, substitua `callGemini` por chamadas autenticadas (`https://firebase.googleapis.com/v1beta/projects/<PROJECT>/locations/<REGION>/agents/<AGENT_ID>:predict`) utilizando os `Agent IDs` definidos no console. O tratamento de erros (incluindo `429`) permanece válido.
+- Durante o desenvolvimento, prompts foram ajustados para garantir JSON estrito, respeitar categorias e produzir respostas em português.
+
+### Exemplos de prompts e respostas
+
+- **Extração de recibo** (system): “Você é um parser de cupons fiscais brasileiros... Retorne apenas JSON...”  
+  **Resposta**: `{"merchantName":"Padaria Central","category":"alimentacao","totalAmount":34.5,"currency":"BRL","purchaseDate":"2024-11-20","purchaseTime":"08:43"}`
+- **Insights financeiros**: `Aqui estão as despesas para análise [...]`  
+  **Resposta** (resumo): “Suas despesas em alimentação cresceram 12% em relação ao mês anterior. Considere renegociar planos de streaming.”
+- **Chatbot**: `Últimas despesas disponíveis: [...]` + pergunta do usuário.  
+  **Resposta**: “Você gastou R$ 820,00 em alimentação neste mês, 15% acima da meta. Tente substituir refeições fora por preparo em casa ao menos duas vezes por semana.”
+
 ## Scripts e verificações
 
 - `npm run start`: inicia o servidor de desenvolvimento do Expo.
 - `npm run lint`: executa o `expo lint` para verificar o código.
 - `npm run reset-project`: script utilitário (opcional) que restaura a estrutura padrão do Expo Router.
-
-## Próximos passos sugeridos
-
-- Proteger o Firestore com regras mais restritivas e integrar Firebase Authentication.
-- Persistir preferências (ex.: limites de categoria) e permitir ajustes no app.
-- Otimizar prompts da Gemini para suportar anexos múltiplos ou diferentes layouts de cupom.
-- Adicionar testes end-to-end com ferramentas como Maestro ou Detox para validar o fluxo principal.
