@@ -10,6 +10,7 @@ import {
   View,
   useColorScheme,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ReceiptCard } from '@/components/receipt-card';
 import { ThemedText } from '@/components/themed-text';
@@ -87,8 +88,9 @@ export default function ReceiptCaptureScreen() {
   }, []);
 
   return (
-    <ThemedView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <ThemedView style={styles.container}>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <ThemedText type="title">Digitalize seus cupons</ThemedText>
           <ThemedText>
@@ -134,8 +136,9 @@ export default function ReceiptCaptureScreen() {
         ) : (
           receipts.map((receipt) => <ReceiptCard key={receipt.id} receipt={receipt} />)
         )}
-      </ScrollView>
-    </ThemedView>
+        </ScrollView>
+      </ThemedView>
+    </SafeAreaView>
   );
 }
 
@@ -152,11 +155,16 @@ const ActionButton = ({
 );
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
   container: {
     flex: 1,
   },
   scroll: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    paddingTop: 32,
     gap: 16,
   },
   hero: {

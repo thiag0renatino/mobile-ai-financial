@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -89,11 +90,12 @@ export default function ChatScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={80}>
-      <ThemedView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={80}>
+        <ThemedView style={styles.container}>
         <FlatList
           data={messages}
           keyExtractor={(item) => item.id}
@@ -127,15 +129,21 @@ export default function ChatScreen() {
             {isSending ? <ActivityIndicator color="#fff" /> : <ThemedText style={styles.sendText}>Enviar</ThemedText>}
           </Pressable>
         </View>
-      </ThemedView>
-    </KeyboardAvoidingView>
+        </ThemedView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 32,
+    paddingBottom: 16,
     gap: 12,
   },
   listContent: {

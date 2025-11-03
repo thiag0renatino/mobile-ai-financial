@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { InsightCard } from '@/components/insight-card';
 import { ReceiptCard } from '@/components/receipt-card';
@@ -48,8 +49,9 @@ export default function InsightsScreen() {
   }, [receipts]);
 
   return (
-    <ThemedView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <ThemedView style={styles.container}>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <ThemedText type="title">Insights financeiros</ThemedText>
           <ThemedText>
@@ -112,8 +114,9 @@ export default function InsightsScreen() {
             receipts.map((receipt) => <ReceiptCard key={receipt.id} receipt={receipt} />)
           )}
         </View>
-      </ScrollView>
-    </ThemedView>
+        </ScrollView>
+      </ThemedView>
+    </SafeAreaView>
   );
 }
 
@@ -142,11 +145,16 @@ const MetricCard = ({
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
   container: {
     flex: 1,
   },
   scroll: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 32,
+    paddingBottom: 24,
     gap: 20,
   },
   header: {
