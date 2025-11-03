@@ -1,212 +1,156 @@
-import { firebaseApp } from '@/lib/firebase';
-import { FIREBASE_AI_AGENTS } from '@/constants/firebaseAiAgents';
 import type { ChatMessage } from '@/types/chat';
-import type { Receipt, InsightResponse } from '@/types/receipt';
+import type { InsightResponse, Receipt } from '@/types/receipt';
 
-type LogicPredictResponse = {
-  predictions?: Array<{
-    content?: Array<{
-      role?: string;
-      parts?: Array<{
-        text?: string;
-        functionCall?: { name: string; args: unknown };
-      }>;
+type GeminiPart =
+  | { text: string }
+  | {
+      inlineData: {
+        mimeType: string;
+        data: string;
+      };
+    };
+
+type GeminiContent = {
+  role: 'user' | 'model' | 'system';
+  parts: GeminiPart[];
+};
+
+type GeminiCandidate = {
+  content?: {
+    parts?: Array<{
       text?: string;
     }>;
-    structuredOutput?: unknown;
-    text?: string;
-    output?: string;
-  }>;
-  output?: {
-    text?: string;
-    structured?: unknown;
   };
 };
 
-type LogicCallOptions = {
-  agentId: string;
-  contents: Array<{
-    role: 'user' | 'system' | 'assistant';
-    parts: Array<
-      | {
-          text: string;
-        }
-      | {
-          inlineData: {
-            mimeType: string;
-            data: string;
-          };
-        }
-    >;
-  }>;
-  responseSchemaDescription?: string;
+type GeminiResponse = {
+  candidates?: GeminiCandidate[];
 };
 
-const API_ROOT = 'https://firebaselogic.googleapis.com/v1beta';
+type GenerateContentPayload = {
+  contents: GeminiContent[];
+  systemInstruction?: GeminiContent;
+  generationConfig?: {
+    responseMimeType?: string;
+    temperature?: number;
+    topK?: number;
+    topP?: number;
+  };
+};
 
-const ensureApiKey = () => {
-  const apiKey = firebaseApp.options?.apiKey;
+const GEMINI_API_ROOT = 'https://generativelanguage.googleapis.com/v1beta';
+const GEMINI_MODEL = 'gemini-2.0-flash';
+
+const ensureApiKey = (): string => {
+  const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error(
-      'Configure a chave apiKey no Firebase (EXPO_PUBLIC_FIREBASE_API_KEY) para utilizar o Firebase AI Logic.',
+      'Configure EXPO_PUBLIC_GEMINI_API_KEY no seu .env para utilizar a API Gemini Developer.',
     );
   }
   return apiKey;
 };
 
-const parseAgentId = (agentId: string) => {
-  const match = agentId.match(
-    /^projects\/([^/]+)\/locations\/([^/]+)\/agents\/([^/]+)$/,
-  );
-
-  if (!match) {
-    throw new Error(
-      `AgentId inválido (${agentId}). O formato esperado é projects/<PROJECT_ID>/locations/<REGION>/agents/<AGENT_UUID>.`,
-    );
-  }
-
-  const [, projectId, locationId, agentUuid] = match;
-  return {
-    projectId,
-    locationId,
-    agentUuid,
-  };
-};
-
-const extractTextFromResponse = (response: LogicPredictResponse): string => {
-  const prediction = response.predictions?.[0];
-  if (!prediction) {
-    return response.output?.text ?? '';
-  }
-
-  if (prediction.text) {
-    return prediction.text;
-  }
-
-  if (prediction.content?.length) {
-    return prediction.content
-      .flatMap((item) => {
-        if (item.text) {
-          return item.text;
-        }
-
-        if (item.parts?.length) {
-          return item.parts
-            .map((part) => {
-              if (part.text) {
-                return part.text;
-              }
-              if (part.functionCall) {
-                return JSON.stringify(part.functionCall.args);
-              }
-              return '';
-            })
-            .join('\n');
-        }
-
-        return '';
-      })
-      .join('\n');
-  }
-
-  if (prediction.output) {
-    return prediction.output;
-  }
-
-  return response.output?.text ?? '';
-};
-
-const parseJsonFromText = <T>(text: string): T => {
-  try {
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-
-    if (start !== -1 && end !== -1) {
-      const jsonSnippet = text.slice(start, end + 1);
-      return JSON.parse(jsonSnippet) as T;
-    }
-
-    return JSON.parse(text) as T;
-  } catch (error) {
-    throw new Error(`Unable to parse AI Logic response: ${String(error)}. Raw response: ${text}`);
-  }
-};
-
-const callFirebaseLogic = async ({
-  agentId,
-  contents,
-  responseSchemaDescription,
-}: LogicCallOptions): Promise<LogicPredictResponse> => {
-  const { projectId, locationId, agentUuid } = parseAgentId(agentId);
-  const apiKey = ensureApiKey();
-  const baseUrl = `${API_ROOT}/projects/${projectId}/locations/${locationId}`;
-  const url = `${baseUrl}/agents/${agentUuid}:predict`;
-  const body: Record<string, unknown> = {
-    contents,
-    responseModalities: ['TEXT'],
-  };
-
-  if (responseSchemaDescription) {
-    body.responseFormat = {
-      modelStructured: {
-        description: responseSchemaDescription,
-      },
-    };
-  }
+const callGemini = async (payload: GenerateContentPayload): Promise<GeminiResponse> => {
+  const url = `${GEMINI_API_ROOT}/models/${GEMINI_MODEL}:generateContent?key=${ensureApiKey()}`;
 
   const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
     const errorBody = await response.text();
     throw new Error(
-      `Firebase AI Logic call failed with status ${response.status}: ${errorBody.slice(0, 1000)}`,
+      `A chamada à API Gemini falhou (${response.status}): ${errorBody.slice(0, 500)}`,
     );
   }
 
-  return (await response.json()) as LogicPredictResponse;
+  return (await response.json()) as GeminiResponse;
+};
+
+const extractText = (result: GeminiResponse): string => {
+  const candidate = result.candidates?.[0];
+  const parts = candidate?.content?.parts ?? [];
+
+  const text = parts
+    .map((part) => part.text ?? '')
+    .filter(Boolean)
+    .join('\n')
+    .trim();
+
+  if (!text) {
+    throw new Error('A API Gemini não retornou texto na primeira candidata.');
+  }
+
+  return text;
+};
+
+const parseJson = <T>(raw: string): T => {
+  try {
+    return JSON.parse(raw) as T;
+  } catch (error) {
+    throw new Error(
+      `Não foi possível converter a resposta do Gemini em JSON: ${String(error)}. Retorno recebido: ${raw}`,
+    );
+  }
+};
+
+const buildSystemInstruction = (text: string): GeminiContent => ({
+  role: 'system',
+  parts: [{ text }],
+});
+
+const mapChatRole = (role: ChatMessage['role']): GeminiContent['role'] =>
+  role === 'assistant' ? 'model' : 'user';
+
+const receiptCategories: Receipt['category'][] = [
+  'alimentacao',
+  'transporte',
+  'lazer',
+  'saude',
+  'educacao',
+  'moradia',
+  'outros',
+];
+
+type ReceiptExtraction = {
+  merchantName?: string;
+  category?: Receipt['category'];
+  totalAmount?: number | string;
+  currency?: string;
+  purchaseDate?: string;
+  purchaseTime?: string;
+  notes?: string;
+  [key: string]: unknown;
 };
 
 export const analyzeReceiptImage = async (params: {
   base64: string;
   mimeType?: string;
-  agentId?: string;
 }): Promise<Omit<Receipt, 'id' | 'createdAt'>> => {
-  const { base64, mimeType = 'image/jpeg', agentId } = params;
-  const receiptAgentId = agentId ?? FIREBASE_AI_AGENTS.receipt;
+  const { base64, mimeType = 'image/jpeg' } = params;
 
-  const response = await callFirebaseLogic({
-    agentId: receiptAgentId,
-    responseSchemaDescription:
-      'JSON com os campos: merchantName (string), category (string), totalAmount (number), currency (string), purchaseDate (ISO 8601), purchaseTime (HH:mm), notes (string opcional).',
+  const systemInstruction = buildSystemInstruction(
+    [
+      'Você é um parser de cupons fiscais brasileiros.',
+      'Retorne apenas JSON com os campos: merchantName (string), category (entre as categorias permitidas), totalAmount (number), currency (string), purchaseDate (ISO 8601), purchaseTime (HH:mm) e notes (string opcional).',
+      `Categorias permitidas: ${receiptCategories.join(', ')}.`,
+      'Use ponto como separador decimal e defina BRL quando a moeda não estiver presente.',
+    ].join('\n'),
+  );
+
+  const response = await callGemini({
+    systemInstruction,
     contents: [
-      {
-        role: 'system',
-        parts: [
-          {
-            text: [
-              'Você é um assistente que extrai dados estruturados de cupons fiscais brasileiros.',
-              'Retorne sempre um JSON válido com os campos solicitados.',
-              'Se não encontrar algum dado, utilize null ou string vazia conforme apropriado.',
-            ].join('\n'),
-          },
-        ],
-      },
       {
         role: 'user',
         parts: [
           {
-            text: [
-              'Analise a imagem do cupom.',
-              'Identifique o nome do estabelecimento, data, horário, total da compra e categorize a despesa (alimentacao, transporte, lazer, saude, educacao, moradia ou outros).',
-              'Retorne valores numéricos usando ponto para separador decimal.',
-            ].join('\n'),
+            text: 'Analise a imagem anexada e retorne exclusivamente o JSON solicitado.',
           },
           {
             inlineData: {
@@ -217,52 +161,45 @@ export const analyzeReceiptImage = async (params: {
         ],
       },
     ],
+    generationConfig: {
+      responseMimeType: 'application/json',
+    },
   });
 
-  const rawText = extractTextFromResponse(response);
-  const json = parseJsonFromText<Omit<Receipt, 'id'>>(rawText);
+  const extraction = parseJson<ReceiptExtraction>(extractText(response));
 
   return {
-    merchantName: json.merchantName ?? '',
-    category: (json.category ?? 'outros') as Receipt['category'],
-    totalAmount: Number(json.totalAmount ?? 0),
-    currency: json.currency ?? 'BRL',
-    purchaseDate: json.purchaseDate ?? '',
-    purchaseTime: json.purchaseTime ?? '',
-    rawExtraction: json,
+    merchantName: extraction.merchantName ?? '',
+    category: (extraction.category ?? 'outros') as Receipt['category'],
+    totalAmount: Number(extraction.totalAmount ?? 0),
+    currency: extraction.currency ?? 'BRL',
+    purchaseDate: extraction.purchaseDate ?? '',
+    purchaseTime: extraction.purchaseTime ?? '',
+    rawExtraction: extraction,
   };
 };
 
 export const generateFinancialInsights = async (params: {
   receipts: Receipt[];
-  agentId?: string;
 }): Promise<InsightResponse> => {
-  const { receipts, agentId } = params;
-  const insightsAgentId = agentId ?? FIREBASE_AI_AGENTS.insights;
+  const { receipts } = params;
 
-  const response = await callFirebaseLogic({
-    agentId: insightsAgentId,
-    responseSchemaDescription:
-      'JSON com os campos: summary (string) e insights (array de objetos com title, detail e impact opcional).',
+  const systemInstruction = buildSystemInstruction(
+    [
+      'Você é um consultor financeiro que responde em português brasileiro.',
+      'Produza um resumo (summary) e até quatro insights (insights) com campos title, detail e impact (positive | negative | neutral).',
+      'Responda apenas com JSON válido.',
+    ].join('\n'),
+  );
+
+  const response = await callGemini({
+    systemInstruction,
     contents: [
-      {
-        role: 'system',
-        parts: [
-          {
-            text: [
-              'Você é um consultor financeiro pessoal.',
-              'Analise o histórico de despesas do usuário e gere insights claros e acionáveis.',
-              'Use linguagem natural em português brasileiro.',
-              'Classifique o impacto de cada insight como positive, negative ou neutral.',
-            ].join('\n'),
-          },
-        ],
-      },
       {
         role: 'user',
         parts: [
           {
-            text: `Aqui estão as despesas do usuário em JSON:\n\n${JSON.stringify(
+            text: `Aqui estão as despesas para análise:\n${JSON.stringify(
               receipts.map(
                 ({ id, merchantName, category, totalAmount, purchaseDate, purchaseTime }) => ({
                   id,
@@ -273,24 +210,24 @@ export const generateFinancialInsights = async (params: {
                   purchaseTime,
                 }),
               ),
-            )}\n\nGere até 4 insights e um resumo.`,
+            )}`,
           },
         ],
       },
     ],
+    generationConfig: {
+      responseMimeType: 'application/json',
+    },
   });
 
-  const rawText = extractTextFromResponse(response);
-  return parseJsonFromText<InsightResponse>(rawText);
+  return parseJson<InsightResponse>(extractText(response));
 };
 
 export const chatWithFinancialCoach = async (params: {
   messages: Array<Pick<ChatMessage, 'role' | 'content'>>;
   receipts?: Receipt[];
-  agentId?: string;
 }): Promise<string> => {
-  const { messages, receipts = [], agentId } = params;
-  const chatAgentId = agentId ?? FIREBASE_AI_AGENTS.chat;
+  const { messages, receipts = [] } = params;
 
   const latestReceipts = receipts.slice(0, 10).map((receipt) => ({
     merchantName: receipt.merchantName,
@@ -300,32 +237,28 @@ export const chatWithFinancialCoach = async (params: {
     purchaseTime: receipt.purchaseTime,
   }));
 
-  const response = await callFirebaseLogic({
-    agentId: chatAgentId,
-    contents: [
-      {
-        role: 'system',
-        parts: [
-          {
-            text: [
-              'Você é um assistente financeiro que responde em português brasileiro.',
-              'Personalize as recomendações usando os dados de despesas fornecidos.',
-              'Seja amigável, direto e utilize listas quando adequado.',
-              `Aqui estão as últimas despesas: ${JSON.stringify(latestReceipts)}`,
-            ].join('\n'),
-          },
-        ],
-      },
-      ...messages.map((message) => ({
-        role: message.role,
-        parts: [
-          {
-            text: message.content,
-          },
-        ],
-      })),
-    ],
+  const systemInstruction = buildSystemInstruction(
+    [
+      'Você é um assistente financeiro amigável que responde em português brasileiro.',
+      'Utilize os dados de despesas fornecidos para personalizar recomendações.',
+      `Últimas despesas disponíveis: ${JSON.stringify(latestReceipts)}`,
+    ].join('\n'),
+  );
+
+  const conversation: GeminiContent[] = [
+    ...messages.map<GeminiContent>((message) => ({
+      role: mapChatRole(message.role),
+      parts: [{ text: message.content }],
+    })),
+  ];
+
+  const response = await callGemini({
+    systemInstruction,
+    contents: conversation,
+    generationConfig: {
+      responseMimeType: 'text/plain',
+    },
   });
 
-  return extractTextFromResponse(response);
+  return extractText(response);
 };
