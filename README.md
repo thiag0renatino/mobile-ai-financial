@@ -1,19 +1,25 @@
 # Mobile AI Financial
 
-Aplicativo mobile (Expo + React Native) que digitaliza cupons fiscais, persiste os dados no Firebase Firestore e utiliza **Firebase AI Logic com o modelo Gemini 2.5 Flash** para extrair informações e gerar insights financeiros personalizados em linguagem natural.
+Aplicativo mobile (Expo + React Native + Expo Router) que digitaliza cupons fiscais, persiste os dados no Firebase Firestore e usa a **Gemini Developer API com o modelo `gemini-2.0-flash`** para extrair informações e gerar recomendações financeiras em linguagem natural.
 
 ## Principais funcionalidades
 
-- Captura de imagem de cupons fiscais pela câmera ou galeria.
-- Extração automática de estabelecimento, categoria, valor total, data e hora via agente do Firebase AI Logic.
-- Persistência dos dados estruturados em uma coleção `receipts` do Firestore.
-- Geração de insights financeiros personalizados (ex.: tendências de gastos) por um agente de IA.
-- Painel com gráficos de gastos mensais por categoria e resumo das despesas.
-- Alertas locais de gastos quando um limite mensal por categoria é ultrapassado.
-- Chatbot financeiro integrado (Gemini 2.5 Flash) para tirar dúvidas em linguagem natural.
-- Interface organizada em três abas: **Scanner**, **Insights** e **Chat**.
+- Captura e upload de cupons fiscais via câmera ou galeria.
+- Extração automática de estabelecimento, categoria, valor total, data e hora pelo endpoint `analyzeReceiptImage`, que envia a imagem para o Gemini.
+- Armazenamento dos dados normalizados no Firestore, incluindo a imagem original e o JSON bruto retornado pela IA.
+- Dashboard com resumo de gastos, gráfico mensal por categoria e geração sob demanda de insights personalizados.
+- Alertas de gastos por categoria usando notificações locais (`expo-notifications`) quando o limite mensal é atingido.
+- Chatbot financeiro que responde em português com base nos últimos recibos sincronizados.
+- Navegação em abas: **Scanner**, **Insights** e **Chat**.
 
-## Configuração
+## Requisitos
+
+- Node.js 18+ e npm.
+- Conta no Firebase com Firestore habilitado.
+- Chave da Gemini Developer API (project from Google AI Studio).
+- Dispositivo físico ou emulador com suporte a câmera e notificações (alertas só funcionam em device real).
+
+## Como configurar
 
 1. Instale as dependências:
 
@@ -21,7 +27,7 @@ Aplicativo mobile (Expo + React Native) que digitaliza cupons fiscais, persiste 
    npm install
    ```
 
-2. Crie um arquivo `.env` (ou configure variáveis de ambiente no EAS) com as chaves abaixo:
+2. Crie um arquivo `.env` na raiz com as variáveis públicas usadas pelo Expo:
 
    ```bash
    EXPO_PUBLIC_FIREBASE_API_KEY=...
@@ -30,58 +36,60 @@ Aplicativo mobile (Expo + React Native) que digitaliza cupons fiscais, persiste 
    EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=...
    EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
    EXPO_PUBLIC_FIREBASE_APP_ID=...
-   EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID=... # opcional
+   EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID=...
+
+   EXPO_PUBLIC_GEMINI_API_KEY=...
    ```
 
-   > As variáveis `EXPO_PUBLIC_*` ficam disponíveis tanto no app quanto em builds web.
+   > As variáveis `EXPO_PUBLIC_*` ficam acessíveis tanto no app quanto no bundle web produzido pelo Expo.
 
-3. Defina os agentes do Firebase AI Logic:
+3. Configure o Firebase:
 
-   - Crie três agentes no console (Receipt Parser, Financial Coach, Financial Chatbot) e publique cada um.
-   - Copie o `Agent ID` de cada agente e substitua os valores placeholder no arquivo `constants/firebaseAiAgents.ts`.
-   - Caso prefira usar variáveis de ambiente, você pode estender esse arquivo para ler de `process.env`.
+   - Crie um projeto, habilite o Firestore (modo de produção) e adicione um app Web para obter as credenciais acima.
+   - Ajuste as regras do Firestore conforme a política de acesso desejada (ex.: exigir autenticação).
 
-4. Configure o Firebase no console:
+4. Ajuste os alertas de gastos (opcional):
 
-   - Crie um projeto Firebase e habilite o Firestore em modo de produção.
-   - Adicione um app Web para obter as credenciais listadas acima.
-   - Ajuste as regras do Firestore para proteger os dados (ex.: exigir autenticação).
+   - Edite os limites por categoria em `hooks/useSpendingAlerts.ts`.
+   - Lembre-se de solicitar permissões de notificações em um dispositivo físico para testar os alertas.
 
-5. Configure notificações locais:
-
-   - Em dispositivos físicos, aceite as permissões ao abrir a aba **Scanner** (onde os alertas são ativados).
-   - Para emuladores Android, verifique se o Google Play Services está atualizado; no iOS Simulator, notificações locais funcionam a partir do iOS 13.
-
-6. Rode o projeto:
+5. Inicie o app:
 
    ```bash
-   npx expo start
+   npm run start
    ```
 
-   Use os botões `c` / `a` / `i` conforme o dispositivo desejado (Expo Go, Android, iOS).
+   - Use `a`, `i` ou `w` na CLI do Expo para abrir em Android, iOS ou Web.
 
-## Estrutura de pastas relevante
+## Estrutura relevante
 
-- `app/(tabs)/index.tsx`: tela de captura/extração de cupons.
-- `app/(tabs)/explore.tsx`: dashboard de insights com gráfico de categorias.
-- `app/(tabs)/chat.tsx`: chatbot financeiro em tempo real.
-- `components/receipt-card.tsx`, `components/insight-card.tsx`, `components/spending-chart.tsx`: UI reutilizável.
-- `hooks/useReceipts.ts`, `hooks/useInsights.ts`, `hooks/useSpendingAlerts.ts`: estado derivado, IA e alertas.
-- `lib/firebase.ts`: inicialização do Firebase App + Firestore.
-- `services/firebaseAiLogic.ts`, `services/receipts.ts`: integrações com AI Logic e Firestore.
-- `types/*`: contratos TypeScript utilizados na aplicação.
+- `app/(tabs)/index.tsx`: tela de captura e processamento de cupons (`analyzeReceiptImage` + `saveReceipt`).
+- `app/(tabs)/explore.tsx`: dashboard com métricas, gráfico e geração de insights (`generateFinancialInsights`).
+- `app/(tabs)/chat.tsx`: chat financeiro integrado ao Gemini (`chatWithFinancialCoach`).
+- `components/*`: cartões, gráficos e componentes de layout tematizados.
+- `hooks/useReceipts.ts`, `hooks/useInsights.ts`, `hooks/useSpendingAlerts.ts`: estado derivado, IA e notificações.
+- `lib/firebase.ts`: inicialização do Firebase App e export do Firestore.
+- `services/firebaseAiLogic.ts`: client HTTP que chama a Gemini Developer API.
+- `services/receipts.ts`: persistência e assinatura em tempo real no Firestore.
+- `types/*`: contratos TypeScript usados pelo app.
 
 ## Fluxo de ponta a ponta
 
-1. **Scanner** abre a câmera/galeria com `expo-image-picker`.
-2. A imagem é convertida para Base64 (`expo-file-system`) e enviada ao agente Receipt Parser (`analyzeReceiptImage`).
-3. A resposta JSON é validada e salva no Firestore (`saveReceipt`); `useSpendingAlerts` monitora o mês corrente e dispara notificações se limites forem excedidos.
-4. A aba **Insights** consome os dados com assinatura em tempo real (`useReceipts`) e, sob demanda, chama o agente Financial Coach (`generateFinancialInsights`), exibindo métricas e o gráfico mensal.
-5. A aba **Chat** envia o histórico da conversa + último extrato de despesas para o agente Financial Chatbot (`chatWithFinancialCoach`) e renderiza as respostas em linguagem natural.
+1. **Scanner** usa `expo-image-picker` para obter a imagem e `expo-file-system` para gerar o Base64.
+2. A função `analyzeReceiptImage` envia a imagem ao modelo `gemini-2.0-flash` pedindo um JSON estrito com os campos relevantes.
+3. O recibo é salvo em `receipts` no Firestore; `useReceipts` mantém a lista em tempo real e `useSpendingAlerts` dispara notificações quando metas são rompidas.
+4. Em **Insights**, os recibos são agregados para métricas e gráfico; ao tocar em “Gerar insights” chamamos `generateFinancialInsights`, que retorna um resumo e cards de recomendação.
+5. A aba **Chat** monta o histórico (até 10 recibos recentes) e envia a conversa para `chatWithFinancialCoach`, renderizando a resposta em tempo real.
 
-## Testes e próximos passos
+## Scripts e verificações
 
-- Execute `npm run lint` ou `tsc --noEmit` para validar o TypeScript.
-- Ajuste as Regras do Firestore e considere habilitar o Firebase Authentication para multiusuários.
-- Adeque os limites de gastos (`hooks/useSpendingAlerts.ts`) ao perfil do público ou permita personalização in-app.
-- Explore automações adicionais no Firebase AI Logic (ex.: categorização refinada, metas financeiras).
+- `npm run start`: inicia o servidor de desenvolvimento do Expo.
+- `npm run lint`: executa o `expo lint` para verificar o código.
+- `npm run reset-project`: script utilitário (opcional) que restaura a estrutura padrão do Expo Router.
+
+## Próximos passos sugeridos
+
+- Proteger o Firestore com regras mais restritivas e integrar Firebase Authentication.
+- Persistir preferências (ex.: limites de categoria) e permitir ajustes no app.
+- Otimizar prompts da Gemini para suportar anexos múltiplos ou diferentes layouts de cupom.
+- Adicionar testes end-to-end com ferramentas como Maestro ou Detox para validar o fluxo principal.
