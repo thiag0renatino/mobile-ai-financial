@@ -41,6 +41,8 @@ Aplicativo mobile (Expo + React Native) que digitaliza cupons fiscais, persiste 
 
    > As variáveis `EXPO_PUBLIC_*` ficam disponíveis tanto no app quanto em builds web.
 
+   Se preferir manter os IDs diretamente no código, substitua os valores placeholder definidos em `services/firebaseAiLogic.ts` (`RECEIPT_AGENT_ID_FALLBACK`, `INSIGHTS_AGENT_ID_FALLBACK`, `CHAT_AGENT_ID_FALLBACK`).
+
 3. Configure o Firebase no console:
 
    - Crie um projeto Firebase e habilite o Firestore em modo de produção.

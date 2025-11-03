@@ -40,6 +40,10 @@ type LogicCallOptions = {
   responseSchemaDescription?: string;
 };
 
+const RECEIPT_AGENT_ID_FALLBACK = 'projects/<PROJECT_ID>/locations/<REGION>/agents/<RECEIPT_AGENT_UUID>';
+const INSIGHTS_AGENT_ID_FALLBACK = 'projects/<PROJECT_ID>/locations/<REGION>/agents/<INSIGHTS_AGENT_UUID>';
+const CHAT_AGENT_ID_FALLBACK = 'projects/<PROJECT_ID>/locations/<REGION>/agents/<CHAT_AGENT_UUID>';
+
 const getRuntimeConfig = () => {
   const baseUrl = process.env.EXPO_PUBLIC_FIREBASE_AI_LOGIC_BASE_URL;
   const apiKey =
@@ -58,6 +62,26 @@ const getRuntimeConfig = () => {
   }
 
   return { baseUrl, apiKey };
+};
+
+const resolveAgentId = (envValue: string | undefined, fallback: string, variableHint: string) => {
+  if (envValue) {
+    return envValue;
+  }
+
+  if (
+    fallback.includes('<PROJECT_ID>') ||
+    fallback.includes('<REGION>') ||
+    fallback.includes('<RECEIPT_AGENT_UUID>') ||
+    fallback.includes('<INSIGHTS_AGENT_UUID>') ||
+    fallback.includes('<CHAT_AGENT_UUID>')
+  ) {
+    throw new Error(
+      `Configure o identificador do agente ${variableHint} substituindo o valor em services/firebaseAiLogic.ts ou defina a variável de ambiente correspondente.`,
+    );
+  }
+
+  return fallback;
 };
 
 const extractTextFromResponse = (response: LogicPredictResponse): string => {
@@ -164,14 +188,11 @@ export const analyzeReceiptImage = async (params: {
   agentId?: string;
 }): Promise<Omit<Receipt, 'id' | 'createdAt'>> => {
   const { base64, mimeType = 'image/jpeg', agentId } = params;
-  const receiptAgentId =
-    agentId ?? process.env.EXPO_PUBLIC_FIREBASE_AI_LOGIC_RECEIPT_AGENT_ID;
-
-  if (!receiptAgentId) {
-    throw new Error(
-      'Missing EXPO_PUBLIC_FIREBASE_AI_LOGIC_RECEIPT_AGENT_ID. Configure it with your AI Logic agent id.',
-    );
-  }
+  const receiptAgentId = resolveAgentId(
+    agentId ?? process.env.EXPO_PUBLIC_FIREBASE_AI_LOGIC_RECEIPT_AGENT_ID,
+    RECEIPT_AGENT_ID_FALLBACK,
+    'de extração de cupons (EXPO_PUBLIC_FIREBASE_AI_LOGIC_RECEIPT_AGENT_ID)',
+  );
 
   const response = await callFirebaseLogic({
     agentId: receiptAgentId,
@@ -230,14 +251,11 @@ export const generateFinancialInsights = async (params: {
   agentId?: string;
 }): Promise<InsightResponse> => {
   const { receipts, agentId } = params;
-  const insightsAgentId =
-    agentId ?? process.env.EXPO_PUBLIC_FIREBASE_AI_LOGIC_INSIGHTS_AGENT_ID;
-
-  if (!insightsAgentId) {
-    throw new Error(
-      'Missing EXPO_PUBLIC_FIREBASE_AI_LOGIC_INSIGHTS_AGENT_ID. Configure it with o agent de insights.',
-    );
-  }
+  const insightsAgentId = resolveAgentId(
+    agentId ?? process.env.EXPO_PUBLIC_FIREBASE_AI_LOGIC_INSIGHTS_AGENT_ID,
+    INSIGHTS_AGENT_ID_FALLBACK,
+    'de insights (EXPO_PUBLIC_FIREBASE_AI_LOGIC_INSIGHTS_AGENT_ID)',
+  );
 
   const response = await callFirebaseLogic({
     agentId: insightsAgentId,
@@ -289,14 +307,11 @@ export const chatWithFinancialCoach = async (params: {
   agentId?: string;
 }): Promise<string> => {
   const { messages, receipts = [], agentId } = params;
-  const chatAgentId =
-    agentId ?? process.env.EXPO_PUBLIC_FIREBASE_AI_LOGIC_CHAT_AGENT_ID;
-
-  if (!chatAgentId) {
-    throw new Error(
-      'Missing EXPO_PUBLIC_FIREBASE_AI_LOGIC_CHAT_AGENT_ID. Configure uma variavel com o agentId do chatbot financeiro.',
-    );
-  }
+  const chatAgentId = resolveAgentId(
+    agentId ?? process.env.EXPO_PUBLIC_FIREBASE_AI_LOGIC_CHAT_AGENT_ID,
+    CHAT_AGENT_ID_FALLBACK,
+    'do chatbot (EXPO_PUBLIC_FIREBASE_AI_LOGIC_CHAT_AGENT_ID)',
+  );
 
   const latestReceipts = receipts.slice(0, 10).map((receipt) => ({
     merchantName: receipt.merchantName,
